@@ -1,0 +1,25 @@
+# ============================================================================
+# Credifyer backend — OPTIONAL machine-learning dependencies
+#
+# Required only for the MFAN forensic model (base paper: Xu et al., "MFAN:
+# Multi-Level Features Attention Network for Fake Certificate Image Detection",
+# Entropy 24(1):118, 2022) and for training it.
+#
+# The application runs fully without these installed. app/ml/registry.py
+# detects their absence and the forensic stage falls back to the classical
+# computer-vision checks (ELA, copy-move, noise residual, JPEG ghost), which
+# require no training and no GPU.
+#
+#   Install:  pip install -r requirements-ml.txt
+#
+# For a CUDA build, install torch from the PyTorch index FIRST, then this file:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+# ============================================================================
+
+torch==2.5.1
+torchvision==0.20.1
+
+# --- Training-only utilities -----------------------------------------------
+scikit-learn==1.6.0               # metrics: AUC, precision/recall, confusion
+tqdm==4.67.1                      # training progress
+tensorboard==2.18.0               # loss/metric curves

@@ -1,0 +1,374 @@
+/* ============================================================================
+ * Credifyer — Motion layer
+ * ----------------------------------------------------------------------------
+ * Every keyframe and animation utility in the app lives here, and every one of
+ * them draws its duration and easing from tokens.css. Consequence: retuning
+ * (or globally disabling, via prefers-reduced-motion) the app's motion is a
+ * token edit, never a hunt through component files.
+ *
+ * Principle: motion explains *state change* — something arrived, something is
+ * working, something resolved. No decorative movement.
+ * ========================================================================== */
+
+/* ============================================================================
+ * KEYFRAMES
+ * ========================================================================== */
+
+@keyframes cf-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cf-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes cf-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cf-rise-in-sm {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cf-slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes cf-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Modal / popover entrance: slight overshoot reads as "placed", not "grown". */
+@keyframes cf-pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes cf-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Indeterminate progress bar sweep. */
+@keyframes cf-indeterminate {
+  0% {
+    transform: translateX(-100%) scaleX(0.4);
+  }
+  50% {
+    transform: translateX(0%) scaleX(0.7);
+  }
+  100% {
+    transform: translateX(100%) scaleX(0.4);
+  }
+}
+
+/* Skeleton shimmer — the element is a gradient 200% wide, panned across. */
+@keyframes cf-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* Attention pulse for a live/running indicator. */
+@keyframes cf-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* Expanding ring behind a "scanning now" dot. */
+@keyframes cf-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  75%,
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+/* Draws an SVG path: pair with stroke-dasharray/-dashoffset set to the length. */
+@keyframes cf-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Counts a conic-gradient score ring up to its final angle. */
+@keyframes cf-ring-fill {
+  from {
+    --ring-progress: 0;
+  }
+  to {
+    --ring-progress: var(--ring-target, 100);
+  }
+}
+
+@keyframes cf-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes cf-check-pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* Toast entrance from the bottom-right stack. */
+@keyframes cf-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes cf-toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+
+/* Slow ambient drift for the hero's background orbs. */
+@keyframes cf-float {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  33% {
+    transform: translate(3%, -4%) scale(1.04);
+  }
+  66% {
+    transform: translate(-2%, 3%) scale(0.98);
+  }
+}
+
+/* ============================================================================
+ * ANIMATION UTILITIES
+ * ========================================================================== */
+
+.anim-fade-in {
+  animation: cf-fade-in var(--duration-normal) var(--ease-out) both;
+}
+
+.anim-rise-in {
+  animation: cf-rise-in var(--duration-slow) var(--ease-out) both;
+}
+
+.anim-rise-in-sm {
+  animation: cf-rise-in-sm var(--duration-normal) var(--ease-out) both;
+}
+
+.anim-slide-in-right {
+  animation: cf-slide-in-right var(--duration-normal) var(--ease-out) both;
+}
+
+.anim-scale-in {
+  animation: cf-scale-in var(--duration-normal) var(--ease-out) both;
+}
+
+.anim-pop-in {
+  animation: cf-pop-in var(--duration-normal) var(--ease-spring) both;
+}
+
+.anim-spin {
+  animation: cf-spin var(--duration-slower) var(--ease-linear) infinite;
+}
+
+.anim-pulse {
+  animation: cf-pulse 1.8s var(--ease-in-out) infinite;
+}
+
+.anim-ping {
+  animation: cf-ping 1.6s var(--ease-out) infinite;
+}
+
+.anim-shake {
+  animation: cf-shake var(--duration-slow) var(--ease-in-out) both;
+}
+
+.anim-check-pop {
+  animation: cf-check-pop var(--duration-slow) var(--ease-spring) both;
+}
+
+.anim-float {
+  animation: cf-float 18s var(--ease-in-out) infinite;
+}
+
+/* --- Staggering -----------------------------------------------------------
+ * Set --index on a list item (inline style from the map callback) and its
+ * entrance is offset automatically. Capped so a 200-row table never waits.
+ * -------------------------------------------------------------------------*/
+.anim-stagger {
+  animation: cf-rise-in-sm var(--duration-normal) var(--ease-out) both;
+  animation-delay: calc(min(var(--index, 0), 12) * var(--stagger-step, 40ms));
+}
+
+/* --- Skeleton -------------------------------------------------------------*/
+.skeleton {
+  background-color: var(--surface-muted);
+  background-image: var(--gradient-sheen);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  border-radius: var(--radius-sm);
+  animation: cf-shimmer 1.4s var(--ease-in-out) infinite;
+  /* Never let a skeleton's text content be read out mid-load. */
+  color: transparent;
+  user-select: none;
+  pointer-events: none;
+}
+
+.skeleton--text {
+  height: 1em;
+  border-radius: var(--radius-xs);
+}
+
+.skeleton--circle {
+  border-radius: var(--radius-full);
+}
+
+/* --- Hover affordances ----------------------------------------------------*/
+
+.hover-lift {
+  transition: var(--transition-all);
+}
+
+.hover-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-lg);
+}
+
+.hover-lift:active {
+  transform: translateY(0);
+  transition-duration: var(--duration-instant);
+}
+
+/* Press feedback for buttons and cards. */
+.press {
+  transition: var(--transition-all);
+}
+
+.press:active {
+  transform: scale(0.98);
+  transition-duration: var(--duration-instant);
+}
+
+/* ============================================================================
+ * REDUCED MOTION
+ * The duration tokens already collapse to ~0, which neutralises transitions.
+ * Infinite decorative loops still need to be stopped outright — a shimmer or
+ * float running at 0.01ms would strobe.
+ * ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .skeleton,
+  .anim-pulse,
+  .anim-ping,
+  .anim-float,
+  .anim-spin {
+    animation: none !important;
+  }
+
+  /* A spinner with no spin still needs to read as "busy". */
+  .anim-spin {
+    opacity: 0.6;
+  }
+
+  .skeleton {
+    background-image: none;
+  }
+
+  .hover-lift:hover {
+    transform: none;
+  }
+}

@@ -1,0 +1,63 @@
+# ============================================================================
+# Credifyer backend — core runtime dependencies
+#
+# Everything here is pip-installable with no system packages required, so a
+# fresh clone runs on Windows/macOS/Linux with just `pip install -r`.
+#
+# Heavy ML dependencies (PyTorch) live in requirements-ml.txt and are OPTIONAL:
+# the forensic stage degrades to classical computer-vision checks when the
+# MFAN model is unavailable. See app/ml/registry.py.
+# ============================================================================
+
+# --- Web framework ---------------------------------------------------------
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20          # multipart/form-data file uploads
+
+# --- Configuration & validation --------------------------------------------
+pydantic==2.10.4
+pydantic-settings==2.7.0
+email-validator==2.2.0
+
+# --- Database (async SQLAlchemy 2.x) ---------------------------------------
+SQLAlchemy[asyncio]==2.0.36
+aiosqlite==0.20.0                 # zero-setup dev database
+asyncpg==0.30.0                   # PostgreSQL driver for production
+alembic==1.14.0                   # schema migrations
+
+# --- Authentication & cryptography -----------------------------------------
+PyJWT==2.10.1                     # JWT access/refresh tokens
+bcrypt==4.2.1                     # password hashing
+cryptography==44.0.0              # digital-signature verification, SHA-256
+asn1crypto==1.5.1                 # PKCS#7 / CMS parsing for PDF signatures
+
+# --- Document & image processing -------------------------------------------
+pillow==11.0.0                    # image decode, EXIF, re-encode for ELA
+numpy==2.2.0
+# Pinned to 4.x: RapidOCR depends on opencv-python (not -headless), so pinning
+# it here prevents pip resolving BOTH packages into the same environment, where
+# whichever `cv2` wins the import is left to chance.
+opencv-python==4.10.0.84          # forensics + built-in QR detector (no zbar)
+scikit-image==0.25.0              # noise residual, SSIM, block matching
+PyMuPDF==1.25.1                   # PDF -> raster, embedded text, signature scan
+pypdf==5.1.0                      # PDF metadata + /Sig field discovery
+
+# --- OCR -------------------------------------------------------------------
+# RapidOCR is the default engine: pure pip, ONNX-based, needs no system binary.
+# Tesseract/EasyOCR are optional upgrades, auto-detected at runtime.
+rapidocr-onnxruntime==1.4.4
+onnxruntime==1.20.1
+
+# --- Field extraction & matching -------------------------------------------
+python-dateutil==2.9.0.post0      # tolerant date parsing
+rapidfuzz==3.11.0                 # fuzzy org/role matching
+tldextract==5.1.3                 # domain parsing for web-presence checks
+
+# --- External evidence gathering -------------------------------------------
+httpx==0.28.1                     # async HTTP for organisation lookups
+selectolax==0.3.27                # fast HTML parsing (C-backed, not bs4)
+
+# --- Utilities -------------------------------------------------------------
+python-slugify==8.0.4
+structlog==24.4.0                 # structured JSON logs for the audit trail
+tenacity==9.0.0                   # retry/backoff on external lookups

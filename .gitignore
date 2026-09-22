@@ -1,0 +1,50 @@
+# ---- Python / backend ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# ---- Node / frontend ----
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.local
+
+# ---- Environment & secrets ----
+.env
+.env.*
+!.env.example
+
+# ---- Runtime artifacts ----
+backend/storage/uploads/*
+!backend/storage/uploads/.gitkeep
+backend/storage/cache/*
+!backend/storage/cache/.gitkeep
+backend/*.db
+backend/*.sqlite3
+*.log
+
+# ---- ML weights (large binaries) ----
+backend/app/ml/weights/*
+!backend/app/ml/weights/.gitkeep
+*.pt
+*.pth
+*.onnx
+!**/.gitkeep
+
+# ---- Editors / OS ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Generated sample certificates (recreate with backend/scripts/generate_samples.py)
+samples/
