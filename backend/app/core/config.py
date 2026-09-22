@@ -115,7 +115,7 @@ class Settings(BaseSettings):
     ORG_VERIFICATION_ENABLED: bool = True
     ORG_HTTP_TIMEOUT_SECONDS: float = 6.0
     ORG_MAX_CANDIDATES: int = 6
-    ORG_TOTAL_BUDGET_SECONDS: float = 12.0
+    ORG_TOTAL_BUDGET_SECONDS: float = 22.0
     ORG_USER_AGENT: str = (
         "Credifyer/1.0 (academic credential verification research; "
         "+https://github.com/shubhammaster/Credifyer)"
@@ -123,8 +123,36 @@ class Settings(BaseSettings):
     # Cache successful organisation lookups; repeat verifications of the same
     # issuer then cost nothing (synopsis §G, efficiency issue 4).
     ORG_CACHE_TTL_HOURS: int = 168  # 7 days
-    # Optional. Without a key the system falls back to direct domain probing +
-    # the curated known-issuer registry, and says so in the evidence record.
+
+    # Minimum agreement between the certificate's organisation name and the
+    # name the discovered website gives for itself. This is a GATE, not a
+    # weighted term: a reachable domain proves a website exists, not that it
+    # belongs to the organisation named on the certificate.
+    ORG_MIN_NAME_AGREEMENT: float = 0.62
+
+    # --- Discovery and legitimacy sources (all free, no API key) -----------
+
+    # Wikidata: authoritative official-website, founding date and entity type.
+    # Also corroboration in its own right — real institutions have an entry.
+    WIKIDATA_ENABLED: bool = True
+    WIKIDATA_MIN_MATCH: float = 0.72
+
+    # RDAP domain registration. Domain age is among the strongest legitimacy
+    # signals in the phishing-detection literature (synopsis refs 36-40).
+    DOMAIN_AGE_ENABLED: bool = True
+    RDAP_TIMEOUT_SECONDS: float = 8.0
+    # Below this, a domain is too new to belong to an established issuer.
+    DOMAIN_AGE_SUSPICIOUS_DAYS: int = 365
+    DOMAIN_AGE_ESTABLISHED_DAYS: int = 1825  # 5 years
+
+    # DNS: an organisation with no mail exchanger is not running email.
+    DNS_CHECK_ENABLED: bool = True
+    DNS_TIMEOUT_SECONDS: float = 4.0
+
+    # Keyless web search fallback, used when Wikidata has no entry.
+    DUCKDUCKGO_ENABLED: bool = True
+
+    # Optional commercial search API. Takes precedence over DuckDuckGo.
     SEARCH_API_PROVIDER: Literal["none", "serpapi", "brave", "tavily"] = "none"
     SEARCH_API_KEY: str | None = None
 

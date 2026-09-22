@@ -120,6 +120,7 @@ async def run_pipeline(
     declared_mime: str | None,
     verification_id: str,
     progress: ProgressCallback | None = None,
+    org_cache: organization.OrgCache | None = None,
 ) -> PipelineResult:
     """Run the full verification pipeline on one uploaded document."""
     report_progress = progress or _noop_progress
@@ -230,10 +231,15 @@ async def run_pipeline(
 
         started = time.perf_counter()
 
+        # The certificate's own dates bound when the organisation must already
+        # have existed, so the lookup can flag a certificate that predates its
+        # issuer's founding or domain registration.
+        reference_date = fields.start_date or fields.issue_date or fields.end_date
+
         async def organisation_branch() -> tuple[Any, CheckResult]:
             """Organisation lookup, then the role check that depends on it."""
             org_evidence, org_check = await organization.verify_with_timing(
-                fields.organization
+                fields.organization, org_cache, reference_date
             )
             return org_evidence, org_check
 
@@ -350,11 +356,14 @@ async def run_with_timeout(
     declared_mime: str | None,
     verification_id: str,
     progress: ProgressCallback | None = None,
+    org_cache: organization.OrgCache | None = None,
 ) -> PipelineResult:
     """Run the pipeline under the configured total timeout."""
     try:
         return await asyncio.wait_for(
-            run_pipeline(data, filename, declared_mime, verification_id, progress),
+            run_pipeline(
+                data, filename, declared_mime, verification_id, progress, org_cache
+            ),
             timeout=settings.PIPELINE_TOTAL_TIMEOUT_SECONDS,
         )
     except TimeoutError as exc:

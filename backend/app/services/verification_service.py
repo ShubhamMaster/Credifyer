@@ -19,12 +19,8 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from app.core.config import settings
 from app.core.database import SessionLocal
-from app.models.organization import OrganizationCache
 from app.models.verification import (
     Verification,
     VerificationCheck,
@@ -32,8 +28,7 @@ from app.models.verification import (
 )
 from app.pipeline.evidence import CheckName
 from app.pipeline.orchestrator import PipelineError, run_with_timeout
-from app.pipeline.stages.extraction import normalise_org_name
-from app.pipeline.stages.organization import cache_expiry
+from app.services.org_cache import DatabaseOrgCache
 
 logger = logging.getLogger(__name__)
 
@@ -59,66 +54,6 @@ async def _update_progress(
                 await session.commit()
     except Exception as exc:  # pragma: no cover - non-critical path
         logger.debug("Progress update failed for %s: %s", verification_id, exc)
-
-
-async def _cache_organization(
-    session: AsyncSession, evidence: dict[str, Any]
-) -> None:
-    """Persist a successful organisation lookup for reuse."""
-    org = (evidence.get("checks") or {}).get(CheckName.ORGANIZATION.value)
-    fields = evidence.get("fields") or {}
-    org_name = fields.get("organization")
-
-    if not org_name or not org or org.get("status") != "pass":
-        return
-
-    # Recover the resolved domain/URL from the finding that recorded it.
-    domain = url = title = None
-    for finding in org.get("findings", []):
-        if finding.get("code") == "org.exists":
-            detail = finding.get("detail", {})
-            domain = detail.get("domain")
-            title = detail.get("title")
-            url = finding.get("source")
-            break
-
-    if not domain:
-        return
-
-    normalized = normalise_org_name(org_name)
-
-    existing = await session.execute(
-        select(OrganizationCache).where(
-            OrganizationCache.normalized_name == normalized
-        )
-    )
-    entry = existing.scalar_one_or_none()
-
-    if entry is not None:
-        entry.hit_count += 1
-        entry.expires_at = cache_expiry()
-        entry.exists = True
-        entry.confidence = org.get("score", entry.confidence)
-        entry.primary_domain = domain
-        entry.website_url = url
-        entry.website_title = title
-    else:
-        session.add(
-            OrganizationCache(
-                normalized_name=normalized,
-                display_name=org_name,
-                exists=True,
-                confidence=org.get("score", 0.0),
-                primary_domain=domain,
-                website_url=url,
-                website_title=title,
-                has_valid_ssl=any(
-                    f.get("code") == "org.ssl_valid" for f in org.get("findings", [])
-                ),
-                source="web",
-                expires_at=cache_expiry(),
-            )
-        )
 
 
 async def _persist_result(verification_id: str, result: Any) -> None:
@@ -172,11 +107,6 @@ async def _persist_result(verification_id: str, result: Any) -> None:
                 )
             )
 
-        try:
-            await _cache_organization(session, evidence)
-        except Exception as exc:  # pragma: no cover - cache is an optimisation
-            logger.debug("Organisation cache write failed: %s", exc)
-
         await session.commit()
 
     logger.info(
@@ -229,7 +159,12 @@ async def process_verification(
                 await _update_progress(verification_id, stage, percent)
 
             result = await run_with_timeout(
-                data, filename, declared_mime, verification_id, progress
+                data,
+                filename,
+                declared_mime,
+                verification_id,
+                progress,
+                DatabaseOrgCache(),
             )
             await _persist_result(verification_id, result)
 
