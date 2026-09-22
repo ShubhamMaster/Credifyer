@@ -48,3 +48,6 @@ Thumbs.db
 
 # Generated sample certificates (recreate with backend/scripts/generate_samples.py)
 samples/
+
+# TypeScript incremental build info
+*.tsbuildinfo
