@@ -116,8 +116,13 @@ class Settings(BaseSettings):
     ORG_HTTP_TIMEOUT_SECONDS: float = 6.0
     ORG_MAX_CANDIDATES: int = 6
     ORG_TOTAL_BUDGET_SECONDS: float = 22.0
+    # The `Mozilla/5.0 (compatible; ...)` form still identifies the tool and
+    # its contact URL, but is accepted by the CDNs in front of most corporate
+    # sites. A bare "Credifyer/1.0" user agent was served a block page by
+    # Akamai/Cloudflare, losing the title, content and social links for
+    # exactly the large, legitimate organisations the check most needs to read.
     ORG_USER_AGENT: str = (
-        "Credifyer/1.0 (academic credential verification research; "
+        "Mozilla/5.0 (compatible; Credifyer/1.0; "
         "+https://github.com/shubhammaster/Credifyer)"
     )
     # Cache successful organisation lookups; repeat verifications of the same
@@ -148,6 +153,11 @@ class Settings(BaseSettings):
     # DNS: an organisation with no mail exchanger is not running email.
     DNS_CHECK_ENABLED: bool = True
     DNS_TIMEOUT_SECONDS: float = 4.0
+
+    # Social presence. Read from the organisation's own website (its footer
+    # links), with a LinkedIn company-page search as fallback. A real employer
+    # has a LinkedIn page; a domain that merely shares the name does not.
+    SOCIAL_CHECK_ENABLED: bool = True
 
     # Keyless web search fallback, used when Wikidata has no entry.
     DUCKDUCKGO_ENABLED: bool = True

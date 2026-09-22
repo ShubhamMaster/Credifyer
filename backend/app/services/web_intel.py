@@ -701,6 +701,197 @@ async def _search_via_api(name: str) -> list[str]:
     return []
 
 
+# --------------------------------------------------------- social presence ---
+
+# Canonical profile-URL shapes per platform. Keyed by the host we match on.
+_SOCIAL_PLATFORMS: dict[str, tuple[str, ...]] = {
+    "linkedin": ("linkedin.com",),
+    "twitter": ("twitter.com", "x.com"),
+    "facebook": ("facebook.com", "fb.com"),
+    "instagram": ("instagram.com",),
+    "youtube": ("youtube.com", "youtu.be"),
+    "github": ("github.com",),
+}
+
+# Share, intent and widget URLs. Every site has these in its page furniture;
+# they say nothing about whether the organisation has a profile.
+_SOCIAL_NOISE = (
+    "/sharer", "/share?", "/share.php", "/intent/", "/dialog/",
+    "sharearticle", "/sharing/", "shareopenurl", "/plugins/",
+    "/widgets/", "/embed", "/oauth", "/login", "/signup", "/help",
+    "/legal", "/privacy", "/tos", "/policies",
+)
+
+# LinkedIn organisation profiles live under these paths. `/in/` is a *person*,
+# which is not evidence that the organisation exists.
+_LINKEDIN_ORG_PATHS = ("/company/", "/school/", "/showcase/")
+
+
+@dataclass(slots=True)
+class SocialPresence:
+    """Social-media profiles an organisation publishes for itself."""
+
+    linkedin: str | None = None
+    twitter: str | None = None
+    facebook: str | None = None
+    instagram: str | None = None
+    youtube: str | None = None
+    github: str | None = None
+
+    source: str = "website"
+    """Where the profiles were found: website | search."""
+
+    @property
+    def platforms(self) -> list[str]:
+        return [
+            name
+            for name in ("linkedin", "twitter", "facebook", "instagram", "youtube", "github")
+            if getattr(self, name)
+        ]
+
+    @property
+    def count(self) -> int:
+        return len(self.platforms)
+
+    @property
+    def has_linkedin(self) -> bool:
+        return self.linkedin is not None
+
+    def merge(self, other: SocialPresence) -> None:
+        """Fill any gaps from another source, keeping what is already known."""
+        for name in ("linkedin", "twitter", "facebook", "instagram", "youtube", "github"):
+            if getattr(self, name) is None and getattr(other, name) is not None:
+                setattr(self, name, getattr(other, name))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "linkedin": self.linkedin,
+            "twitter": self.twitter,
+            "facebook": self.facebook,
+            "instagram": self.instagram,
+            "youtube": self.youtube,
+            "github": self.github,
+            "platforms": self.platforms,
+            "count": self.count,
+            "source": self.source,
+        }
+
+
+def _classify_social_url(url: str) -> tuple[str, str] | None:
+    """Map a URL to (platform, cleaned_url), or None if it is not a profile."""
+    lowered = url.lower()
+
+    if any(noise in lowered for noise in _SOCIAL_NOISE):
+        return None
+
+    for platform, hosts in _SOCIAL_PLATFORMS.items():
+        if not any(host in lowered for host in hosts):
+            continue
+
+        # A LinkedIn link must point at an organisation, not a person.
+        if platform == "linkedin" and not any(
+            path in lowered for path in _LINKEDIN_ORG_PATHS
+        ):
+            return None
+
+        # Require something after the host: a bare "twitter.com" is a link to
+        # the platform, not to a profile on it.
+        cleaned = url.split("?")[0].rstrip("/")
+        remainder = cleaned.split("//", 1)[-1]
+        if remainder.count("/") < 1:
+            return None
+
+        return platform, cleaned[:300]
+
+    return None
+
+
+def extract_social_links(html: str) -> SocialPresence:
+    """Find the social profiles an organisation links from its own website.
+
+    Reading the organisation's own footer is far more reliable than probing the
+    platforms directly: LinkedIn and Instagram block automated requests, while
+    a homepage is already being fetched for other checks. It is self-asserted,
+    but a shell site with no real organisation behind it has nothing to assert.
+    """
+    presence = SocialPresence(source="website")
+
+    try:
+        from selectolax.parser import HTMLParser
+
+        tree = HTMLParser(html)
+    except Exception:
+        return presence
+
+    for anchor in tree.css("a")[:600]:
+        href = anchor.attributes.get("href") or ""
+        if not href.startswith(("http://", "https://", "//")):
+            continue
+
+        classified = _classify_social_url(href)
+        if classified is None:
+            continue
+
+        platform, cleaned = classified
+        # Keep the first occurrence: footers list the canonical profile, while
+        # later links tend to be campaign or post URLs.
+        if getattr(presence, platform) is None:
+            setattr(presence, platform, cleaned)
+
+    return presence
+
+
+async def find_linkedin_page(
+    name: str, client: httpx.AsyncClient | None = None
+) -> str | None:
+    """Search for an organisation's LinkedIn company page.
+
+    Fallback for when the organisation's website does not link to it. Searched
+    rather than fetched: LinkedIn serves bots an HTTP 999 login wall, so the
+    page itself cannot be retrieved without an account.
+    """
+    if not settings.SOCIAL_CHECK_ENABLED or not settings.DUCKDUCKGO_ENABLED:
+        return None
+    if not name.strip():
+        return None
+
+    owns_client = client is None
+    if client is None:
+        client = httpx.AsyncClient(
+            timeout=settings.ORG_HTTP_TIMEOUT_SECONDS, follow_redirects=True
+        )
+
+    try:
+        response = await client.post(
+            _DDG_HTML,
+            data={"q": f'site:linkedin.com/company "{name}"'},
+            headers={
+                "User-Agent": _DDG_UA,
+                "Content-Type": "application/x-www-form-urlencoded",
+            },
+            follow_redirects=True,
+        )
+        if response.status_code != 200:
+            return None
+
+        from selectolax.parser import HTMLParser
+
+        tree = HTMLParser(response.text)
+        for anchor in tree.css("a.result__a")[:5]:
+            href = anchor.attributes.get("href", "")
+            classified = _classify_social_url(href)
+            if classified and classified[0] == "linkedin":
+                return classified[1]
+        return None
+
+    except Exception as exc:
+        logger.debug("LinkedIn search failed for %r: %s", name, exc)
+        return None
+    finally:
+        if owns_client:
+            await client.aclose()
+
+
 # ------------------------------------------------------ parked-domain check ---
 
 # Phrases that appear on parking pages, domain-for-sale listings and default

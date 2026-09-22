@@ -38,11 +38,53 @@ evidence-based verification of the organisation and the claim.
 | Check | What it establishes | Needs network |
 | --- | --- | --- |
 | **Text extraction** | Organisation, recipient, role, dates, certificate ID — with per-field confidence | No |
-| **Organisation verification** | The named organisation exists and has a legitimate, discoverable web presence | Yes |
+| **Organisation verification** | The named organisation exists and has a legitimate, discoverable presence | Yes |
 | **Role plausibility** | The claimed role or programme is credible *for that organisation* | Reuses the above |
 | **Internal consistency** | The certificate does not contradict itself on dates, duration or parties | No |
 | **Integrity signals** | Digital signature, QR code, published SHA-256 hash | No |
 | **Image forensics** | Copy-move, splicing, removal and retouching | No |
+
+### How organisation verification actually works
+
+This is the check that closes the gap above, so it does real work rather than
+guessing a domain. Three phases, all using free sources with no API key:
+
+**1. Discovery — find the organisation's real website**
+
+| Source | Gives |
+| --- | --- |
+| Curated registry | Known issuers, instantly and offline |
+| **Wikidata** | Authoritative official website, founding year, entity type |
+| **Web search** | Keyless DuckDuckGo (or a configured API), aggregators filtered out |
+| Derived domains | Guessed names — last resort only, skipped when a real source answered |
+
+**2. Probing — establish what is actually there**
+
+DNS resolution and mail records · HTTP reachability and TLS validity ·
+page title and content · **parked / for-sale placeholder detection**
+
+**3. Legitimacy — weigh the evidence**
+
+| Signal | Why it matters |
+| --- | --- |
+| **Domain age (RDAP)** | The strongest single signal from the phishing literature. Infosys: registered 1992. A fictitious "Global Institute": registered 5 months ago. |
+| **Wikidata entry** | Real institutions have one. Invented ones do not. |
+| **LinkedIn company page** | Strong corroboration that an employer actually operates |
+| **Other social profiles** | Read from the organisation's own site footer |
+| **Mail records** | An organisation with no MX is not running email |
+| **Name agreement** | A *gate*, not a weighting — see below |
+
+Two rules keep this honest:
+
+- **Name agreement is a gate.** A reachable domain proves a website exists, not
+  that it belongs to the named organisation. A fictitious issuer once resolved
+  to a real, unrelated software company on 48% name agreement.
+- **A tool outage is never evidence.** A throttled search, a timed-out lookup
+  or a WAF-blocked page is reported as reduced coverage, never as "this
+  organisation does not exist".
+
+Repeat issuers are cached, so a second certificate from the same organisation
+resolves with no external calls at all.
 
 Checks run concurrently — the slow network branch overlaps the CPU-bound ones,
 so a verification costs roughly `max(network, CPU)` rather than their sum.

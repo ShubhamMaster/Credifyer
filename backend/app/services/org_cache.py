@@ -22,6 +22,13 @@ from app.pipeline.stages.organization import OrganizationEvidence, cache_expiry
 
 logger = logging.getLogger(__name__)
 
+# Bumped whenever the organisation check gains a signal or changes how it
+# scores. Entries written by an older version are treated as misses rather
+# than served: without this, adding LinkedIn and domain-age checks would have
+# left every previously-seen issuer returning the old, thinner evidence for
+# the full 7-day TTL.
+CACHE_SCHEMA_VERSION = 2
+
 
 class DatabaseOrgCache:
     """Reads and writes `organization_cache` rows.
@@ -47,10 +54,13 @@ class DatabaseOrgCache:
             if entry is None:
                 return None
 
-            if entry.is_expired:
-                # Expired entries are dropped rather than refreshed in place:
-                # the caller is about to perform a fresh lookup and will write
-                # a new row.
+            stale_schema = (entry.evidence or {}).get(
+                "schema_version"
+            ) != CACHE_SCHEMA_VERSION
+
+            if entry.is_expired or stale_schema:
+                # Dropped rather than refreshed in place: the caller is about
+                # to perform a fresh lookup and will write a new row.
                 await session.delete(entry)
                 await session.commit()
                 return None
@@ -85,11 +95,13 @@ class DatabaseOrgCache:
         # probe results are deliberately excluded — they are large, and the
         # confirmed answer is what a cache hit needs.
         blob: dict[str, Any] = {
+            "schema_version": CACHE_SCHEMA_VERSION,
             "registration": (
                 evidence.registration.to_dict() if evidence.registration else None
             ),
             "wikidata": evidence.wikidata.to_dict() if evidence.wikidata else None,
             "dns": evidence.dns.to_dict() if evidence.dns else None,
+            "social": evidence.social.to_dict() if evidence.social else None,
         }
 
         async with SessionLocal() as session:

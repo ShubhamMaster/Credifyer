@@ -58,7 +58,10 @@ from app.services.web_intel import (
     DnsFacts,
     DomainRegistration,
     SearchOutcome,
+    SocialPresence,
     WikidataEntity,
+    extract_social_links,
+    find_linkedin_page,
     looks_parked,
     lookup_dns,
     lookup_registration,
@@ -162,7 +165,16 @@ class DomainEvidence:
 
     dns: DnsFacts | None = None
     registration: DomainRegistration | None = None
+    social: SocialPresence | None = None
     error: str | None = None
+
+    content_read: bool = False
+    """Whether the page body was actually retrieved and parsed.
+
+    A WAF block page returns HTTP 403 with no content. Without this flag the
+    empty result was indistinguishable from a real page carrying no social
+    links, and the report stated "no LinkedIn page was found" for sites it had
+    never managed to read."""
 
     @property
     def score(self) -> float:
@@ -187,7 +199,15 @@ class DomainEvidence:
         score += 0.10 * min(1.0, len(self.structure_hits) / 3.0)
 
         if self.dns and self.dns.has_mail:
-            score += 0.10
+            score += 0.08
+
+        # Social profiles the site publishes for itself. A LinkedIn company
+        # page is the strongest of these for an employer, so it is weighted
+        # above the rest combined.
+        if self.social is not None:
+            if self.social.has_linkedin:
+                score += 0.08
+            score += 0.04 * min(1.0, self.social.count / 3.0)
 
         if self.registration is not None:
             age_days = self.registration.age_days
@@ -226,6 +246,8 @@ class DomainEvidence:
             "registration": (
                 self.registration.to_dict() if self.registration else None
             ),
+            "social": self.social.to_dict() if self.social else None,
+            "content_read": self.content_read,
             "score": self.score,
             "error": self.error,
         }
@@ -252,6 +274,7 @@ class OrganizationEvidence:
     wikidata: WikidataEntity | None = None
     registration: DomainRegistration | None = None
     dns: DnsFacts | None = None
+    social: SocialPresence | None = None
 
     known_roles: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
@@ -259,6 +282,9 @@ class OrganizationEvidence:
 
     timed_out: bool = False
     """True when the lookup was cancelled before reaching a conclusion."""
+
+    content_read: bool = False
+    """Whether the organisation's homepage could actually be read."""
 
     search_available: bool = True
     """Whether web-search discovery actually ran.
@@ -303,6 +329,7 @@ class OrganizationEvidence:
                 self.registration.to_dict() if self.registration else None
             ),
             "dns": self.dns.to_dict() if self.dns else None,
+            "social": self.social.to_dict() if self.social else None,
             "known_roles": self.known_roles,
             "notes": self.notes,
             "from_cache": self.from_cache,
@@ -505,8 +532,13 @@ def _name_similarity(
     # as strong agreement on its own.
     label = _domain_label(domain)
     if label:
+        # The DOMAIN must contain the multi-token variant, not the reverse.
+        # Testing `label in variant` too let any domain equal to the first
+        # token alone match — "quantavia.net" satisfied a claim from
+        # "Quantavia Institute of Advanced Learning" because "quantavia" is a
+        # substring of the variant "quantaviaial".
         for variant in _name_variants(tokens):
-            if variant in label or label in variant:
+            if variant in label:
                 return 0.85
 
     # Weight the distinctive part of the name above the generic part. Finding
@@ -603,6 +635,13 @@ async def _probe_domain(
                 parked, reason = looks_parked(title, sample)
                 evidence.parked = parked
                 evidence.parked_reason = reason
+
+                # The page is already fetched and parsed, so reading the
+                # footer's social links costs nothing extra — and is far more
+                # reliable than probing LinkedIn or Instagram directly, both
+                # of which serve bots a login wall.
+                evidence.social = extract_social_links(response.text)
+                evidence.content_read = True
 
     except ssl.SSLCertVerificationError as exc:
         # The host exists but presents an invalid certificate — itself a
@@ -856,6 +895,19 @@ async def _run_discovery(
     # Wikidata was already consulted during discovery.
     evidence.registration = await lookup_registration(best.domain)
     best.registration = evidence.registration
+    evidence.social = best.social
+    evidence.content_read = best.content_read
+
+    # If the site publishes no LinkedIn link, search for the company page
+    # directly. An employer with neither is a meaningful gap.
+    if settings.SOCIAL_CHECK_ENABLED and (
+        evidence.social is None or not evidence.social.has_linkedin
+    ):
+        linkedin = await find_linkedin_page(org_name)
+        if linkedin:
+            if evidence.social is None:
+                evidence.social = SocialPresence(source="search")
+            evidence.social.linkedin = linkedin
 
     evidence.notes.append(
         f"Found a live website at {best.url} whose content matches "
@@ -877,15 +929,47 @@ async def _enrich(
 ) -> None:
     """Gather legitimacy evidence for a confirmed domain.
 
-    Wikidata, DNS and RDAP are independent, so they run concurrently: the whole
-    step costs one round-trip rather than three.
+    Wikidata, DNS, RDAP and the homepage fetch are independent, so they run
+    concurrently: the whole step costs one round-trip rather than four.
+
+    The homepage fetch matters even on the registry path, where the domain is
+    already known. Skipping it meant social-media presence was never read for
+    registry-matched issuers — Infosys reported "no LinkedIn page found" while
+    linking one from its own footer.
     """
-    wikidata_result, dns_result, registration_result = await asyncio.gather(
-        lookup_wikidata(org_name),
-        lookup_dns(domain),
-        lookup_registration(domain),
-        return_exceptions=True,
-    )
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(settings.ORG_HTTP_TIMEOUT_SECONDS),
+        headers={
+            "User-Agent": settings.ORG_USER_AGENT,
+            "Accept": "text/html,application/xhtml+xml",
+            "Accept-Language": "en",
+        },
+        follow_redirects=True,
+    ) as client:
+        (
+            wikidata_result,
+            dns_result,
+            registration_result,
+            probe_result,
+        ) = await asyncio.gather(
+            lookup_wikidata(org_name),
+            lookup_dns(domain),
+            lookup_registration(domain),
+            _probe_domain(client, domain, org_name, evidence.source),
+            return_exceptions=True,
+        )
+
+    if isinstance(probe_result, DomainEvidence):
+        evidence.candidates = [probe_result]
+        evidence.social = probe_result.social
+        evidence.content_read = probe_result.content_read
+        evidence.http_status = probe_result.http_status
+        if probe_result.title:
+            evidence.website_title = probe_result.title
+        if probe_result.description:
+            evidence.description = probe_result.description
+        if probe_result.content_sample:
+            evidence.known_roles = _harvest_role_terms(probe_result.content_sample)
 
     evidence.wikidata_checked = not isinstance(wikidata_result, BaseException)
     if isinstance(wikidata_result, WikidataEntity):
@@ -898,6 +982,11 @@ async def _enrich(
 
     if isinstance(registration_result, DomainRegistration):
         evidence.registration = registration_result
+
+    if settings.SOCIAL_CHECK_ENABLED and evidence.social is None:
+        linkedin = await find_linkedin_page(org_name)
+        if linkedin:
+            evidence.social = SocialPresence(linkedin=linkedin, source="search")
 
     _check_timeline(evidence, reference_date)
 
@@ -1025,6 +1114,21 @@ def _from_cache(
             )
         except (ValueError, TypeError):
             pass
+
+    social = cached.get("social")
+    if social and social.get("platforms"):
+        evidence.social = SocialPresence(
+            linkedin=social.get("linkedin"),
+            twitter=social.get("twitter"),
+            facebook=social.get("facebook"),
+            instagram=social.get("instagram"),
+            youtube=social.get("youtube"),
+            github=social.get("github"),
+            source=social.get("source", "website"),
+        )
+        # A cached hit never re-reads the site, so the "could the page be
+        # read?" question was answered when the entry was written.
+        evidence.content_read = True
 
     wikidata = cached.get("wikidata")
     if wikidata and wikidata.get("qid"):
@@ -1202,6 +1306,46 @@ def _add_positive_findings(
             Severity.LOW,
             source=evidence.website_url,
         )
+
+    # --- Social presence -----------------------------------------------------
+    social = evidence.social
+    if social is not None and social.count:
+        if social.has_linkedin:
+            result.add(
+                "org.linkedin",
+                "The organisation has a LinkedIn company page, which is "
+                "strong corroboration that it operates as a real employer.",
+                Severity.INFO,
+                source=social.linkedin,
+                discovered_via=social.source,
+            )
+
+        other = [name for name in social.platforms if name != "linkedin"]
+        if other:
+            result.add(
+                "org.social_profiles",
+                "The organisation maintains social media profiles on "
+                + ", ".join(name.title() for name in other)
+                + ".",
+                Severity.INFO,
+                profiles={
+                    name: getattr(social, name)
+                    for name in other
+                    if getattr(social, name)
+                },
+            )
+    elif settings.SOCIAL_CHECK_ENABLED and evidence.content_read:
+        # Absent social presence is weak evidence, not a failure: plenty of
+        # legitimate institutions run nothing beyond their own website.
+        result.add(
+            "org.no_social_presence",
+            "No LinkedIn company page or social media profile was found for "
+            "this organisation. Established employers usually maintain at "
+            "least a LinkedIn presence, though smaller institutions "
+            "legitimately may not.",
+            Severity.LOW,
+        )
+        result.confidence = min(result.confidence, 0.78)
 
     # --- Mail records --------------------------------------------------------
     dns = evidence.dns
