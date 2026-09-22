@@ -27,6 +27,21 @@ from enum import StrEnum
 from typing import Any
 
 
+# Bumped whenever a check gains a signal or changes how it scores.
+#
+# Re-uploading an identical file normally returns the stored result instead of
+# re-running the pipeline, which is right when the pipeline is unchanged and
+# wrong the moment it is not: after the checks were improved, uploading the
+# same certificate kept showing the old, thinner evidence with no indication
+# why. Results produced by an older version are now re-verified rather than
+# served.
+#
+#   1.0.0  initial pipeline
+#   1.1.0  organisation presence: Wikidata, RDAP domain age, LinkedIn and
+#          social profiles, parked-domain detection, issuer-domain extraction
+PIPELINE_VERSION = "1.1.0"
+
+
 class CheckStatus(StrEnum):
     """Outcome of a single verification check.
 
@@ -188,6 +203,18 @@ class ExtractedFields:
     certificate_id: str | None = None
     duration_text: str | None = None
 
+    issuer_domain: str | None = None
+    """Domain printed on the certificate itself, e.g. from a verification URL.
+
+    Certificates increasingly carry a "verify at ..." link. That names the
+    domain the issuer claims as its own, which is far stronger than guessing
+    one from the organisation's name — and checkable, since a forger printing
+    a domain that does not exist or was registered last month is caught by it.
+    """
+
+    issuer_url: str | None = None
+    """The full URL the domain was taken from, kept for the audit trail."""
+
     raw_text: str = ""
     ocr_confidence: float = 0.0
     """Mean per-word confidence across the document, 0.0–1.0."""
@@ -212,6 +239,8 @@ class ExtractedFields:
             "issue_date": iso(self.issue_date),
             "certificate_id": self.certificate_id,
             "duration_text": self.duration_text,
+            "issuer_domain": self.issuer_domain,
+            "issuer_url": self.issuer_url,
             "ocr_confidence": round(self.ocr_confidence, 4),
             "needs_manual_review": self.needs_manual_review,
             "field_confidence": {
@@ -276,7 +305,7 @@ class EvidenceRecord:
 
     started_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     completed_at: datetime | None = None
-    pipeline_version: str = "1.0.0"
+    pipeline_version: str = PIPELINE_VERSION
     warnings: list[str] = field(default_factory=list)
 
     def record(self, result: CheckResult) -> None:

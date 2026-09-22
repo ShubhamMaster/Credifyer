@@ -81,6 +81,12 @@ _ORG_PATTERNS: tuple[tuple[str, float], ...] = (
     (r"(?i:issued|awarded|presented)\s+(?i:by)[:\s]+([^\n]{3,90})", 0.90),
     (r"(?i:organi[sz]ation|company|institute|institution|employer)\s*[:\-]\s*([^\n]{3,90})", 0.95),
     (r"\b(?i:at)\s+((?:[A-Z][\w&.'-]*\s+){0,4}[A-Z][\w&.'-]*(?:\s+(?:Pvt\.?|Private|Ltd\.?|Limited|LLP|Inc\.?|Technologies|Solutions|Systems|University|College|Institute))+)", 0.78),
+    # "...internship at Civora Nexus, starting from..." — an organisation with
+    # no corporate suffix at all. Anchored on a following clause boundary so it
+    # stops at the name rather than swallowing the rest of the sentence.
+    (r"\b(?i:at)\s+([A-Z][\w&.'-]+(?:\s+[A-Z][\w&.'-]+){0,3})(?=\s*[,.]|\s+(?i:starting|from|during|where|on)\b)", 0.74),
+    # "...under the Acme Internship Program 2026 at..." / "presented by ..."
+    (r"(?i:under\s+the)\s+([A-Z][\w&.'-]+(?:\s+[A-Z][\w&.'-]+){0,3})\s+(?i:internship|program|programme|scheme)", 0.70),
     (r"([A-Z][\w&.'-]*(?:\s+[A-Z][\w&.'-]*){0,5}\s+(?i:University|College|Institute|Academy|Polytechnic))\b", 0.85),
     (r"([A-Z][\w&.'-]*(?:\s+[\w&.'-]+){0,4}\s+(?i:Pvt\.?\s*Ltd\.?|Private\s+Limited|Ltd\.?|LLP|Inc\.?|Corporation|Technologies|Solutions))", 0.82),
 )
@@ -100,6 +106,11 @@ _ROLE_PATTERNS: tuple[tuple[str, float], ...] = (
     (r"(?i:\bas\s+an?)\s+([A-Z][\w\s/&+-]{2,60}?)(?=\s+(?i:at|in|with|from|for|during)\b|[,.]|$)", 0.85),
     (r"(?i:successfully\s+completed(?:\s+the)?)\s+([^\n]{3,70}?)(?=\s+(?i:course|program(?:me)?|training|internship)\b)", 0.86),
     (r"(?i:internship\s+(?:in|on))\s+([^\n]{3,60})", 0.84),
+    # "...under the Civora X Internship Program 2026 at..." — the programme is
+    # what the certificate actually names, so it stands in for the role.
+    (r"(?i:under\s+the)\s+([A-Z][\w\s&.'-]{3,48}?)\s*(?i:program|programme)\b", 0.72),
+    # "...completed a 5-week remote internship..." / "...a summer internship..."
+    (r"(?i:completed)\s+(?:an?\s+)?([\w\s-]{3,40}?internship)\b", 0.70),
 )
 
 _CERT_ID_PATTERNS: tuple[tuple[str, float], ...] = (
@@ -120,8 +131,32 @@ _ORG_TRAILING_NOISE = re.compile(
     re.IGNORECASE,
 )
 
+# The trailing \b was dropped deliberately. OCR routinely fuses the next word
+# onto the unit ("a 5-weekremote internship"), and requiring a word boundary
+# after "week" lost the duration entirely on real certificates.
 _DURATION_PATTERN = re.compile(
-    r"\b(\d{1,3})\s*[-–]?\s*(day|week|month|year)s?\b", re.IGNORECASE
+    r"\b(\d{1,3})\s*[-–]?\s*(day|week|month|year)s?", re.IGNORECASE
+)
+
+# URLs and bare domains printed on the certificate. OCR frequently mangles the
+# scheme ("nttps://" for "https://"), so the scheme is optional and loosely
+# matched rather than required.
+_URL_PATTERN = re.compile(
+    r"(?:(?:ht|nt|h)t?tps?://|www\.)?"
+    r"((?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+"
+    r"(?:com|org|net|in|edu|ac|io|co|dev|app|tech|info|biz|me|us|uk|edu\.in|ac\.in|co\.in|org\.in))"
+    r"(/[^\s]*)?",
+    re.IGNORECASE,
+)
+
+# Hosts that are never the issuer's own verification domain.
+_NON_ISSUER_DOMAINS = frozenset(
+    {
+        "example.com", "google.com", "gmail.com", "yahoo.com", "outlook.com",
+        "hotmail.com", "facebook.com", "linkedin.com", "twitter.com", "x.com",
+        "instagram.com", "youtube.com", "w3.org", "adobe.com", "microsoft.com",
+        "canva.com", "wordpress.com", "wixsite.com", "github.io",
+    }
 )
 
 # Date ranges: "from X to Y", "X - Y", "between X and Y".
@@ -136,6 +171,22 @@ _RANGE_PATTERNS = (
     ),
     re.compile(
         r"(?:period|duration)\s*[:\-]\s*(?P<start>[\w\s,./-]{6,28}?)\s*(?:to|till|until|-|–)\s*(?P<end>[\w\s,./-]{6,28}?)(?=[,.\n]|$)",
+        re.IGNORECASE,
+    ),
+    # A bare range on its own line: "5 JAN 2026 TO 11 FEBRUARY 2026".
+    # Certificates print the period as a standalone banner as often as they
+    # write "from ... to ...", and without this the end date was lost and a
+    # fallback picked up an unrelated date instead.
+    re.compile(
+        r"(?P<start>\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4})\s*(?:to|till|until|through|[-–—])\s*(?P<end>\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4})",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?P<start>[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})\s*(?:to|till|until|through|[-–—])\s*(?P<end>[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?P<start>\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\s*(?:to|till|until|through|[-–—])\s*(?P<end>\d{1,2}[/-]\d{1,2}[/-]\d{2,4})",
         re.IGNORECASE,
     ),
 )
@@ -277,6 +328,61 @@ def _guess_organization_from_layout(text: str) -> tuple[str | None, float]:
     return None, 0.0
 
 
+def extract_issuer_domain(text: str) -> tuple[str | None, str | None]:
+    """Find the issuer's own domain from a URL printed on the certificate.
+
+    Returns (registrable_domain, full_url).
+
+    A "verify at ..." link names the domain the issuer claims as its own. That
+    is far stronger than guessing a domain from the organisation's name — and
+    it is checkable rather than trusted: a forger printing a domain that does
+    not resolve, or that was registered last month, is caught by the
+    organisation check that follows.
+
+    Verification paths are preferred over an incidental mention, since that is
+    the link the issuer intends a verifier to use.
+    """
+    best: tuple[str, str] | None = None
+    best_score = -1
+
+    for match in _URL_PATTERN.finditer(text):
+        host = match.group(1).lower().strip(".")
+        path = (match.group(2) or "").lower()
+
+        host = re.sub(r"^www\.", "", host)
+
+        # Reduce to the registrable domain so a subdomain still resolves to
+        # the issuer: "verify.acme.co.in" -> "acme.co.in".
+        try:
+            import tldextract
+
+            parts = tldextract.extract(host)
+            if parts.domain and parts.suffix:
+                host = f"{parts.domain}.{parts.suffix}".lower()
+        except Exception:
+            pass
+
+        if host in _NON_ISSUER_DOMAINS or host.count(".") == 0:
+            continue
+        if len(host) < 5:
+            continue
+
+        score = 0
+        if any(
+            hint in path
+            for hint in ("verif", "validate", "authentic", "certificate", "cert")
+        ):
+            score += 2
+        if path:
+            score += 1
+
+        if score > best_score:
+            best_score = score
+            best = (host, match.group(0))
+
+    return best if best else (None, None)
+
+
 def _detect_credential_type(text: str) -> tuple[str | None, float]:
     """Classify the credential by keyword density, not first hit.
 
@@ -377,6 +483,12 @@ def extract_fields(text: str, ocr_confidence: float) -> ExtractedFields:
     if certificate_id:
         fields.certificate_id = certificate_id
         confidences["certificate_id"] = id_conf
+
+    issuer_domain, issuer_url = extract_issuer_domain(text)
+    fields.issuer_domain = issuer_domain
+    fields.issuer_url = issuer_url
+    if issuer_domain:
+        confidences["issuer_domain"] = 0.9
 
     credential_type, type_conf = _detect_credential_type(text)
     if credential_type:

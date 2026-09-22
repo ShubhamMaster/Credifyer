@@ -920,7 +920,40 @@ _PARKED_MARKERS = (
 )
 
 
-def looks_parked(title: str | None, text: str) -> tuple[bool, str | None]:
+# Mount points and framework hooks that mark a client-rendered application.
+# The served HTML of a React/Next/Vue/Angular site is an empty shell; its
+# content only exists after JavaScript runs.
+_SPA_MARKERS = (
+    'id="root"',
+    "id='root'",
+    'id="app"',
+    "id='app'",
+    'id="__next"',
+    'id="__nuxt"',
+    'id="___gatsby"',
+    "data-reactroot",
+    "data-server-rendered",
+    "ng-app",
+    "ng-version",
+    'id="svelte"',
+    "__NEXT_DATA__",
+)
+
+
+def looks_like_spa(html: str) -> bool:
+    """Whether the HTML is a client-rendered application shell."""
+    if not html:
+        return False
+
+    lowered = html.lower()
+    has_mount = any(marker.lower() in lowered for marker in _SPA_MARKERS)
+    has_scripts = lowered.count("<script") >= 1
+    return has_mount and has_scripts
+
+
+def looks_parked(
+    title: str | None, text: str, html: str = ""
+) -> tuple[bool, str | None]:
     """Whether a page looks like a parking page rather than a real site."""
     haystack = f"{title or ''} {text[:2500]}".lower()
 
@@ -928,9 +961,14 @@ def looks_parked(title: str | None, text: str) -> tuple[bool, str | None]:
         if marker in haystack:
             return True, marker
 
-    # A page with almost no text is not an organisation's website, whatever it
-    # claims. Real sites carry navigation, addresses and descriptive copy.
+    # A page with almost no text is usually a placeholder — but a
+    # client-rendered application also serves an empty shell, and treating
+    # those alike flagged real company sites as parked. A React/Next site with
+    # a real <title> is not a parking page; its content simply has not been
+    # executed.
     if len(text.strip()) < 180:
+        if looks_like_spa(html) and title and len(title.strip()) > 2:
+            return False, None
         return True, "the page contains almost no content"
 
     return False, None

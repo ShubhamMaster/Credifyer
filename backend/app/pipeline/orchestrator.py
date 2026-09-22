@@ -239,7 +239,10 @@ async def run_pipeline(
         async def organisation_branch() -> tuple[Any, CheckResult]:
             """Organisation lookup, then the role check that depends on it."""
             org_evidence, org_check = await organization.verify_with_timing(
-                fields.organization, org_cache, reference_date
+                fields.organization,
+                org_cache,
+                reference_date,
+                fields.issuer_domain,
             )
             return org_evidence, org_check
 

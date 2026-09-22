@@ -30,6 +30,7 @@ from app.api.deps import (
 from app.core.config import settings
 from app.core.security import sha256_hex
 from app.models.verification import Verification, VerificationStatus
+from app.pipeline.evidence import PIPELINE_VERSION
 from app.pipeline.stages.ingest import IngestError, persist_upload, validate_upload
 from app.schemas.verification import (
     PaginatedVerifications,
@@ -112,6 +113,11 @@ async def upload_certificate(
     # Identical bytes produce an identical verdict — the pipeline is
     # deterministic apart from the external lookups, which are cached. Offer
     # the previous result rather than repeating the work.
+    #
+    # Only while the pipeline itself is unchanged, though. Reusing a result
+    # produced by an older version silently served stale evidence after the
+    # checks were improved: re-uploading the same certificate kept showing the
+    # previous, thinner report with no indication why.
     if not force:
         existing = await db.execute(
             select(Verification)
@@ -124,15 +130,24 @@ async def upload_certificate(
             .limit(1)
         )
         previous = existing.scalar_one_or_none()
+
         if previous is not None:
-            return UploadAcceptedResponse(
-                id=previous.id,
-                status=previous.status,
-                message=(
-                    "This exact file has already been verified. Showing the "
-                    "previous result — re-upload with force=true to run again."
-                ),
-                duplicate_of=previous.id,
+            previous_version = (previous.evidence or {}).get("pipeline_version")
+            if previous_version == PIPELINE_VERSION:
+                return UploadAcceptedResponse(
+                    id=previous.id,
+                    status=previous.status,
+                    message=(
+                        "This exact file has already been verified. Showing "
+                        "the previous result — re-upload with force=true to "
+                        "run the checks again."
+                    ),
+                    duplicate_of=previous.id,
+                )
+
+            logger.info(
+                "Re-verifying %s: stored result used pipeline %s, current is %s",
+                digest[:12], previous_version, PIPELINE_VERSION,
             )
 
     verification = Verification(

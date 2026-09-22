@@ -219,10 +219,10 @@ class DomainEvidence:
 
         # A domain Wikidata records as this organisation's official site is
         # independently corroborated, not merely guessed.
-        if self.source == "wikidata":
+        if self.source in ("wikidata", "registry"):
             score += 0.10
-        elif self.source == "registry":
-            score += 0.10
+        # No bonus for "certificate": the issuer printed it, so it evidences
+        # which domain to examine, not that the domain is legitimate.
 
         return round(min(1.0, score), 4)
 
@@ -632,7 +632,7 @@ async def _probe_domain(
                     org_name, title, description, sample[:2000], domain=domain
                 )
 
-                parked, reason = looks_parked(title, sample)
+                parked, reason = looks_parked(title, sample, response.text)
                 evidence.parked = parked
                 evidence.parked_reason = reason
 
@@ -641,7 +641,13 @@ async def _probe_domain(
                 # reliable than probing LinkedIn or Instagram directly, both
                 # of which serve bots a login wall.
                 evidence.social = extract_social_links(response.text)
-                evidence.content_read = True
+
+                # Only claim the content was read when there is content. A
+                # client-rendered shell yields a title but no body, and
+                # treating that as "read" made the report state that the
+                # organisation has no social profiles when the page listing
+                # them had simply not been executed.
+                evidence.content_read = len(sample.strip()) >= 180
 
     except ssl.SSLCertVerificationError as exc:
         # The host exists but presents an invalid certificate — itself a
@@ -675,6 +681,7 @@ async def verify_organization(
     org_name: str | None,
     cache: OrgCache | None = None,
     reference_date: date | None = None,
+    printed_domain: str | None = None,
 ) -> OrganizationEvidence:
     """Verify that an organisation exists and has a legitimate web presence.
 
@@ -684,11 +691,17 @@ async def verify_organization(
     predating the organisation that issued it is a contradiction.
     """
     if not org_name or not org_name.strip():
-        evidence = OrganizationEvidence(query="", normalized="")
-        evidence.notes.append(
-            "No organisation name was extracted from the certificate."
-        )
-        return evidence
+        # A printed verification domain is still something to check even when
+        # the organisation's name could not be read. Fall back to the domain's
+        # own label as the query so the lookup can proceed.
+        if printed_domain:
+            org_name = _domain_label(printed_domain) or printed_domain
+        else:
+            evidence = OrganizationEvidence(query="", normalized="")
+            evidence.notes.append(
+                "No organisation name was extracted from the certificate."
+            )
+            return evidence
 
     normalized = normalise_org_name(org_name)
     evidence = OrganizationEvidence(query=org_name, normalized=normalized)
@@ -735,7 +748,7 @@ async def verify_organization(
 
     try:
         evidence = await asyncio.wait_for(
-            _run_discovery(evidence, org_name, reference_date),
+            _run_discovery(evidence, org_name, reference_date, printed_domain),
             timeout=settings.ORG_TOTAL_BUDGET_SECONDS,
         )
     except TimeoutError:
@@ -761,6 +774,7 @@ async def _run_discovery(
     evidence: OrganizationEvidence,
     org_name: str,
     reference_date: date | None,
+    printed_domain: str | None = None,
 ) -> OrganizationEvidence:
     """Discovery, probing and legitimacy assessment, under the time budget."""
     limits = httpx.Limits(max_connections=settings.ORG_MAX_CANDIDATES + 4)
@@ -807,6 +821,12 @@ async def _run_discovery(
             seen.add(domain)
             candidates.append((domain, source))
 
+        # The domain printed on the certificate goes first. It is what the
+        # issuer directs a verifier to, so it is the thing to check — though
+        # being printed by the issuer, it is checked, never trusted.
+        if printed_domain:
+            add(printed_domain, "certificate")
+
         if wikidata and wikidata.official_site:
             add(_domain_of(wikidata.official_site), "wikidata")
 
@@ -818,7 +838,9 @@ async def _run_discovery(
         # entirely once an authoritative source has supplied a domain —
         # probing eight guesses alongside a Wikidata-confirmed answer only
         # spends the time budget.
-        has_authoritative = any(source == "wikidata" for _domain, source in candidates)
+        has_authoritative = any(
+            source in ("wikidata", "certificate") for _domain, source in candidates
+        )
         if not has_authoritative:
             derived_budget = max(2, settings.ORG_MAX_CANDIDATES - len(candidates))
             for domain in candidate_domains(org_name, derived_budget):
@@ -857,6 +879,7 @@ async def _run_discovery(
     independently_confirmed = best is not None and best.source in (
         "wikidata",
         "registry",
+        "certificate",
     )
 
     if (
@@ -1231,6 +1254,16 @@ def _add_positive_findings(
         match_source=evidence.source,
     )
 
+    if evidence.source == "certificate":
+        result.add(
+            "org.printed_domain_verified",
+            "The certificate directs verification to "
+            f"{evidence.primary_domain}, and that domain hosts a live site "
+            "for the named organisation.",
+            Severity.INFO,
+            source=evidence.website_url,
+        )
+
     # --- Independent corroboration ------------------------------------------
     wikidata = evidence.wikidata
     if wikidata is not None:
@@ -1386,6 +1419,22 @@ def _add_negative_findings(
     responded = [c for c in evidence.candidates if c.reachable]
     parked = [c for c in evidence.candidates if c.parked]
 
+    printed = [c for c in evidence.candidates if c.source == "certificate"]
+    if printed and not printed[0].reachable:
+        result.status = CheckStatus.WARN
+        result.score = 0.1
+        result.confidence = 0.75
+        result.add(
+            "org.printed_domain_dead",
+            "The certificate directs verification to "
+            f"{printed[0].domain}, but that domain does not resolve to a "
+            "working website. An issuer printing a verification address that "
+            "does not exist is a significant concern.",
+            Severity.HIGH,
+            domain=printed[0].domain,
+        )
+        return
+
     if parked and not responded:
         result.status = CheckStatus.WARN
         result.score = 0.15
@@ -1456,9 +1505,12 @@ async def verify_with_timing(
     org_name: str | None,
     cache: OrgCache | None = None,
     reference_date: date | None = None,
+    printed_domain: str | None = None,
 ) -> tuple[OrganizationEvidence, CheckResult]:
     """Run the lookup and package it as a timed CheckResult."""
     started = time.perf_counter()
-    evidence = await verify_organization(org_name, cache, reference_date)
+    evidence = await verify_organization(
+        org_name, cache, reference_date, printed_domain
+    )
     duration_ms = int((time.perf_counter() - started) * 1000)
     return evidence, build_check(evidence, duration_ms)
