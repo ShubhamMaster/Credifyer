@@ -35,8 +35,7 @@ Chapters 1–8 of Stage I are kept (Chapter 8's "Planned Test Cases" is now the 
   dates are the save dates of the `overlap_round*.md` files.
 
 ## Blanks to fill in
-Same as Stage I (`report/main.tex` macros `\studentA..D`, `\prnA..D`, `\hodname`, `\deanname`, `\deantitle`;
-see `../10_college_report/README.md`), plus the plagiarism percentages in Annexure B.
+Student names, PRNs and the guide are filled in (11 Dec 2026). Still blank: `\hodname`, `\deanname`, `\deantitle` in `report/main.tex` (see `../10_college_report/README.md`), the "Member" column of the team table in Chapter 6 (who owns which area), and the plagiarism percentages in Annexure B.
 
 ## Rebuild the Word version
 From this folder: `python -X utf8 ..\..\_tools\report_tex_to_docx_v2.py report Credifyer_Stage-II_Report.docx report\assets\SandipUniversity_emblem.png`

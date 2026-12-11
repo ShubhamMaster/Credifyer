@@ -1,0 +1,82 @@
+{
+ "title": "CREDIFYER",
+ "subtitle": "An evidence-based system for verifying certificates and credentials",
+ "team": "Harshita Shukla  PRN: 230105131303\nSahil Patil  PRN: 230105131308\nMiriyala Ajay  PRN: 230105131281\nAnjar Maniyar  PRN: 230105131314",
+ "guide": "Dr. Amarsinh Varpe\nDepartment of Computer Science and Engineering, Sandip University, Nashik\namarsinh.varpe@sandipuniversity.edu.in",
+ "domain": "B.Tech Computer Science and Engineering\nDocument analysis; information security; credential verification",
+ "coguide": "Not applicable",
+ "font_pt": 11,
+ "s01": [
+  "Certificates are relied on in hiring and admissions, yet most are checked by hand or trusted blindly. Credifyer verifies an uploaded certificate **without issuer participation**: OCR reads it and five checks run (issuer, role, consistency, integrity signals, image forensics). Rules give the verdict; a language model only writes the report **afterwards**."
+ ],
+ "s02": [
+  "Whoever receives a certificate must decide whether to trust it, but:",
+  "- Issuer-side schemes cover only registered credentials.",
+  "- Image forensics tests pixels, not whether the claims are true.",
+  "- Fictitious issuers and impossible dates go unnoticed.",
+  "- Missing evidence is often treated as failure."
+ ],
+ "s03": [
+  "**Aim:** evidence-based verification of uploaded certificates.",
+  "- Extract fields with OCR; flag low-confidence results.",
+  "- Check the issuer exists and the role is plausible.",
+  "- Test dates, hash/QR/PDF signature and the image.",
+  "- Rule-based verdict; the model only narrates; report weaknesses."
+ ],
+ "s04": [
+  "- **Blockchain / verifiable credentials:** registered credentials only.",
+  "- **Image forensics** (e.g. MFAN): edited pixels, not false claims.",
+  "- **QR / PDF signatures:** often accepted unverified.",
+  "**Gap:** in our survey of about 50 works, none checks an uploaded certificate against external sources **and** tests the file itself."
+ ],
+ "s05": [
+  "- **Ingest:** SHA-256, PDFs rasterised at 200 dpi.",
+  "- **OCR and extraction:** RapidOCR with word repair; ordered rules, one confidence per field.",
+  "- **Issuer existence:** curated list, Wikidata, web search, DNS/TLS/domain age; site name must match the certificate.",
+  "- **Other checks:** role taxonomy; date rules; QR, hash, PDF-signature signals; four classical forensic detectors.",
+  "- **Scoring:** weighted confidence over checks with usable evidence; missing evidence is excluded, not failed.",
+  "- **Verdict:** five levels; report written afterwards."
+ ],
+ "s06": [
+  {
+   "img": "assets/architecture.png",
+   "w_cm": 11.8
+  }
+ ],
+ "s07": [
+  "- **Back end:** Python 3.11, FastAPI, SQLAlchemy, SQLite, JWT.",
+  "- **Documents / images:** RapidOCR (ONNX), OpenCV, Pillow, PyMuPDF.",
+  "- **Web evidence:** httpx; Wikidata, DuckDuckGo, RDAP, DNS, TLS.",
+  "- **Front end:** React, TypeScript, Vite.",
+  "- **Report writer:** template or Ollama / Anthropic / OpenAI."
+ ],
+ "s08": [
+  "**Measured on 1,200 synthetic certificates (one run):**",
+  "- All five core fields found on 28.6% of clean certificates (15.8% exact).",
+  "- Small edits not separable from re-saved controls (AUC 0.504).",
+  "- Fabricated issuers confirmed: 20.0% (55.0% with a real domain printed).",
+  "- Genuine rejected: 57.5%; altered or fabricated accepted: 21.7%.",
+  {
+   "imgs": [
+    "assets/screen_likely_authentic.png",
+    "assets/screen_inconclusive.png"
+   ],
+   "w_cm": 5.9,
+   "caption": "Demo result pages: Likely authentic (90) and Inconclusive (88)."
+  },
+  "**Limitations:** synthetic data only; no real forgeries or reader study."
+ ],
+ "s09": [
+  "- **Aug 2026 (wk 0-4):** requirements, literature, architecture.",
+  "- **Aug-Sep (wk 3-8):** API, database, OCR, extraction.",
+  "- **Sep-Nov (wk 7-16):** checks, forensics, scoring.",
+  "- **Oct-Jan (wk 12-24):** web client; testing; documentation.",
+  "**Progress:** system committed 23 Sep 2026; experiments Oct 2026; reports reviewed 9-10 Dec 2026."
+ ],
+ "s10": [
+  "[1] Y. Sun, R. Ni and Y. Zhao, \"MFAN: Multi-level features attention network for fake certificate image detection,\" Entropy, vol. 24, no. 1, 2022.",
+  "[2] A. Rustemi et al., \"A systematic literature review on blockchain-based systems for academic certificate verification,\" IEEE Access, vol. 11, 2023.",
+  "[3] V. Mladenov et al., \"1 trillion dollar refund: How to spoof PDF signatures,\" in Proc. ACM CCS, 2019."
+ ],
+ "min_row_twips": 400
+}

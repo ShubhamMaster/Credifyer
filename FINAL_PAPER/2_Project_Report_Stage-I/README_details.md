@@ -13,15 +13,15 @@
 
 | Macro | Currently | Replace with |
 |---|---|---|
-| `\studentA` … `\studentD` | blank line | each student's name (e.g. `Mr. First Surname`) |
-| `\prnA` … `\prnD` | blank line | each student's PRN |
+| `\studentA` … `\studentD` | filled 11 Dec 2026 (Harshita Shukla, Sahil Patil, Miriyala Ajay, Anjar Maniyar) | add "Mr./Ms." if the college format wants it |
+| `\prnA` … `\prnD` | filled 11 Dec 2026 (230105131303, 230105131308, 230105131281, 230105131314) | - |
 | `\hodname` | blank line | Head of Department's name |
 | `\deanname`, `\deantitle` | blank line, "Dean" | Dean/Director name and exact title |
 | `\degree`, `\branch` | Bachelor of Technology, Computer Science and Engineering | as per your programme |
 | `\school` | School of Engineering and Technology | exact school name if different |
-| `\guidename` | Prof. Pradeep Patil | guide's exact title/name |
+| `\guidename` | Dr. Amarsinh Varpe (filled 11 Dec 2026) | - |
 
-The student names and PRNs were deliberately left blank: they were not given to the preparer and are not invented.
+Student names, PRNs and the guide were supplied by the team on 11 Dec 2026 and entered; HoD and Dean are still blank.
 The team-structure table (Chapter 6) has a blank "Member" column for the team to fill in.
 
 ## Logo

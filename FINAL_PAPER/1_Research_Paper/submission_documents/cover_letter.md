@@ -12,8 +12,8 @@ Statements required by the venue:
 - Data and code: see `data_availability.md`.
 - Dual use: the corpus generator produces synthetic certificates and synthetic manipulations for evaluation only.
 
-Corresponding author: **[name, e-mail]**.
-Authors: **[names, roll numbers are not part of the manuscript; guide to be confirmed]**.
+Corresponding author: **[to be chosen by the team; guide: Amarsinh Varpe, amarsinh.varpe@sandipuniversity.edu.in]**.
+Authors: Harshita Shukla (Harshitashukla644@gmail.com), Sahil Patil (rajputsahil6208@gmail.com), Miriyala Ajay (ajaynaidu2873@gmail.com), Anjar Maniyar (anjarmaniyar26@gmail.com) and Amarsinh Varpe (amarsinh.varpe@sandipuniversity.edu.in), Department of Computer Science and Engineering, Sandip University, Nashik, India. Roll numbers are not part of the manuscript.
 
 Sincerely,
-**[authors]**
+**Harshita Shukla, Sahil Patil, Miriyala Ajay, Anjar Maniyar and Amarsinh Varpe**

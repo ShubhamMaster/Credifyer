@@ -1,0 +1,15 @@
+[  0.8s] Credifyer. Certificate verification, built on evidence.
+
+[  6.7s] I upload a sample internship certificate and start the checks.
+
+[ 11.3s] Text extraction, issuer lookup, role and date checks, integrity signals and image forensics run. The verdict comes from rules over an evidence record; the language model only writes the prose.
+
+[ 25.2s] Likely authentic: issuer found, dates agree, forensics clean. No signature, so not marked verified.
+
+[ 34.8s] Now a fictitious institute.
+
+[ 38.8s] The same checks run again, including the web lookup for the issuer.
+
+[ 48.5s] The issuer cannot be confirmed, so the verdict is inconclusive.
+
+[ 53.6s] Every verdict traces back to evidence.

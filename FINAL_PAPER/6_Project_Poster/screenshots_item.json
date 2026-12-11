@@ -1,0 +1,8 @@
+{
+  "imgs": [
+    "assets/screen_likely_authentic.png",
+    "assets/screen_inconclusive.png"
+  ],
+  "w_cm": 5.9,
+  "caption": "Demo result pages: Likely authentic (90) and Inconclusive (88)."
+}

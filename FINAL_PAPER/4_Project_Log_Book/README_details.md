@@ -24,7 +24,7 @@ Text without highlight comes from dated records:
 - the project repository's commits of 23 Sep 2026;
 - the research-paper work log (`../PROGRESS.md`): 15, 16 and 17 Oct and 8 Dec 2026.
 
-The student names, PRNs, the guide's remarks and the signatures are left blank, to be written by hand.
+The student names, PRNs and the guide (Dr. Amarsinh Varpe) were filled in on 11 Dec 2026. The guide's remarks, the HoD's name and the signatures are left blank, to be written by hand.
 
 Rebuild with `python -X utf8 12_log_book/make_log_book.py`. Rebuilding overwrites any edits made in Word, so edit
-the entries in the script (`WEEKS`) if you want to rebuild; fill `STUDENTS` there to print the names.
+the entries in the script (`WEEKS`) if you want to rebuild; `STUDENTS`, `PRNS` and `GUIDE` there hold the names.
